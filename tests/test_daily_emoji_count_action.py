@@ -23,7 +23,7 @@ from wa_action_daily_doc.daily_emoji_count.emoji import contains_emoji
 
 DOC_ID = "1202BNgZEvIzVu6vCCxrE2a4mctDIsK9vdrZp3f76YSc"
 DOC_URL = f"https://docs.google.com/document/d/{DOC_ID}/edit?tab=t.0"
-GROUP = "972524000555-1618738232@g.us"
+GROUP = "123456789@g.us"
 JERUSALEM = ZoneInfo("Asia/Jerusalem")
 
 
@@ -117,31 +117,29 @@ async def test_sync_counts_unique_participants_and_excludes_prompt_sender(ctx: F
       ChatMessageRecord(
         GROUP,
         "early_msg",
-        "972508888888@s.whatsapp.net",
+        "1000@s.whatsapp.net",
         "בוקר טוב ☀️",
         prompt_time - timedelta(hours=1),
       ),
-      ChatMessageRecord(
-        GROUP, "prompt_msg_123", "972549148935@s.whatsapp.net", "סמנו 👍", prompt_time
-      ),
+      ChatMessageRecord(GROUP, "prompt_msg_123", "111@s.whatsapp.net", "סמנו 👍", prompt_time),
       ChatMessageRecord(
         GROUP,
         "msg_user1",
-        "972501111111@s.whatsapp.net",
+        "333@s.whatsapp.net",
         "בדרך 🔥",
         prompt_time + timedelta(minutes=2),
       ),
       ChatMessageRecord(
         GROUP,
         "msg_user2",
-        "972502222222@s.whatsapp.net",
+        "444@s.whatsapp.net",
         "מגיע 🙋‍♂️",
         prompt_time + timedelta(minutes=3),
       ),
       ChatMessageRecord(
         GROUP,
         "msg_user3",
-        "972503333333@s.whatsapp.net",
+        "555@s.whatsapp.net",
         "מגיע גם",
         prompt_time + timedelta(minutes=4),
       ),
@@ -150,26 +148,26 @@ async def test_sync_counts_unique_participants_and_excludes_prompt_sender(ctx: F
       ChatReactionRecord(
         GROUP,
         "prompt_msg_123",
-        "972501111111@s.whatsapp.net",
+        "333@s.whatsapp.net",
         "👍",
         prompt_time + timedelta(minutes=1),
       ),
       ChatReactionRecord(
         GROUP,
         "prompt_msg_123",
-        "972509999999@s.whatsapp.net",
+        "222@s.whatsapp.net",
         "👍",
         prompt_time + timedelta(minutes=7),
       ),
       ChatReactionRecord(
         GROUP,
         "prompt_msg_123",
-        "972549148935@s.whatsapp.net",
+        "111@s.whatsapp.net",
         "👍",
         prompt_time + timedelta(minutes=8),
       ),
     ],
-    identifiers_by_account={"rondo_prepaid": ["972549148935@s.whatsapp.net"]},
+    identifiers_by_account={"rondo_prepaid": ["111@s.whatsapp.net"]},
   )
 
   count = await make_action().sync_emoji_count(ctx)
@@ -183,27 +181,25 @@ async def test_primary_is_excluded_when_configured_as_prompt_account(ctx: FakeCo
   prompt_time = datetime(2026, 11, 3, 11, 30, tzinfo=JERUSALEM)
   ctx.messages = FakeMessageHistory(
     recorded_messages=[
-      ChatMessageRecord(
-        GROUP, "prompt_primary", "972509999999@s.whatsapp.net", "סמנו 👍", prompt_time
-      ),
+      ChatMessageRecord(GROUP, "prompt_primary", "222@s.whatsapp.net", "סמנו 👍", prompt_time),
     ],
     recorded_reactions=[
       ChatReactionRecord(
         GROUP,
         "prompt_primary",
-        "972509999999@s.whatsapp.net",
+        "222@s.whatsapp.net",
         "👍",
         prompt_time + timedelta(minutes=1),
       ),
       ChatReactionRecord(
         GROUP,
         "prompt_primary",
-        "972501111111@s.whatsapp.net",
+        "333@s.whatsapp.net",
         "👍",
         prompt_time + timedelta(minutes=2),
       ),
     ],
-    identifiers_by_account={"primary": ["972509999999@s.whatsapp.net"]},
+    identifiers_by_account={"primary": ["222@s.whatsapp.net"]},
   )
 
   count = await make_action(whatsapp_account="primary").sync_emoji_count(ctx)
@@ -218,7 +214,7 @@ async def test_no_prompt_message_today_writes_zero(ctx: FakeContext):
       ChatMessageRecord(GROUP, "old_prompt", "rondo_prepaid", "סמנו 👍", yesterday)
     ],
     recorded_reactions=[
-      ChatReactionRecord(GROUP, "old_prompt", "972501111111@s.whatsapp.net", "👍", yesterday)
+      ChatReactionRecord(GROUP, "old_prompt", "333@s.whatsapp.net", "👍", yesterday)
     ],
     identifiers_by_account={"rondo_prepaid": ["rondo_prepaid"]},
   )
@@ -357,32 +353,32 @@ async def test_sync_filters_reactions_and_messages_to_single_time_range(ctx: Fak
   prompt_time = datetime(2026, 11, 3, 11, 30, tzinfo=JERUSALEM)
   ctx.messages = FakeMessageHistory(
     recorded_messages=[
-      ChatMessageRecord(GROUP, "prompt_msg", "972549148935@s.whatsapp.net", "סמנו 👍", prompt_time),
+      ChatMessageRecord(GROUP, "prompt_msg", "111@s.whatsapp.net", "סמנו 👍", prompt_time),
       ChatMessageRecord(
         GROUP,
         "before_range",
-        "972501111111@s.whatsapp.net",
+        "333@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 12, 59, 59, tzinfo=JERUSALEM),
       ),
       ChatMessageRecord(
         GROUP,
         "at_start",
-        "972502222222@s.whatsapp.net",
+        "444@s.whatsapp.net",
         "🔥",
         datetime(2026, 11, 3, 13, 0, 0, tzinfo=JERUSALEM),
       ),
       ChatMessageRecord(
         GROUP,
         "at_end",
-        "972503333333@s.whatsapp.net",
+        "555@s.whatsapp.net",
         "🙏",
         datetime(2026, 11, 3, 13, 45, 0, tzinfo=JERUSALEM),
       ),
       ChatMessageRecord(
         GROUP,
         "after_range",
-        "972504444444@s.whatsapp.net",
+        "666@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 13, 45, 1, tzinfo=JERUSALEM),
       ),
@@ -391,26 +387,26 @@ async def test_sync_filters_reactions_and_messages_to_single_time_range(ctx: Fak
       ChatReactionRecord(
         GROUP,
         "prompt_msg",
-        "972505555555@s.whatsapp.net",
+        "777@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 11, 35, tzinfo=JERUSALEM),
       ),
       ChatReactionRecord(
         GROUP,
         "prompt_msg",
-        "972506666666@s.whatsapp.net",
+        "888@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 13, 20, tzinfo=JERUSALEM),
       ),
       ChatReactionRecord(
         GROUP,
         "prompt_msg",
-        "972507777777@s.whatsapp.net",
+        "999@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 13, 50, tzinfo=JERUSALEM),
       ),
     ],
-    identifiers_by_account={"rondo_prepaid": ["972549148935@s.whatsapp.net"]},
+    identifiers_by_account={"rondo_prepaid": ["111@s.whatsapp.net"]},
   )
 
   count = await make_action(time_range="13:00-13:45").sync_emoji_count(ctx)
@@ -423,39 +419,39 @@ async def test_sync_supports_multiple_time_ranges_in_local_timezone(ctx: FakeCon
   prompt_time = datetime(2026, 11, 3, 9, 30, tzinfo=UTC)  # 11:30 local
   ctx.messages = FakeMessageHistory(
     recorded_messages=[
-      ChatMessageRecord(GROUP, "prompt_msg", "972549148935@s.whatsapp.net", "סמנו 👍", prompt_time),
+      ChatMessageRecord(GROUP, "prompt_msg", "111@s.whatsapp.net", "סמנו 👍", prompt_time),
       ChatMessageRecord(
         GROUP,
         "first_range_msg",
-        "972501111111@s.whatsapp.net",
+        "333@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 11, 10, tzinfo=UTC),  # 13:10 local
       ),
       ChatMessageRecord(
         GROUP,
         "between_ranges_msg",
-        "972502222222@s.whatsapp.net",
+        "444@s.whatsapp.net",
         "🔥",
         datetime(2026, 11, 3, 12, 30, tzinfo=UTC),  # 14:30 local
       ),
       ChatMessageRecord(
         GROUP,
         "second_range_msg",
-        "972503333333@s.whatsapp.net",
+        "555@s.whatsapp.net",
         "🙏",
         datetime(2026, 11, 3, 14, 15, tzinfo=UTC),  # 16:15 local
       ),
       ChatMessageRecord(
         GROUP,
         "duplicate_across_ranges",
-        "972501111111@s.whatsapp.net",
+        "333@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 14, 20, tzinfo=UTC),  # 16:20 local
       ),
       ChatMessageRecord(
         GROUP,
         "after_all_ranges_msg",
-        "972504444444@s.whatsapp.net",
+        "666@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 15, 5, tzinfo=UTC),  # 17:05 local
       ),
@@ -464,19 +460,19 @@ async def test_sync_supports_multiple_time_ranges_in_local_timezone(ctx: FakeCon
       ChatReactionRecord(
         GROUP,
         "prompt_msg",
-        "972505555555@s.whatsapp.net",
+        "777@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 14, 30, tzinfo=UTC),  # 16:30 local
       ),
       ChatReactionRecord(
         GROUP,
         "prompt_msg",
-        "972506666666@s.whatsapp.net",
+        "888@s.whatsapp.net",
         "👍",
         datetime(2026, 11, 3, 12, 0, tzinfo=UTC),  # 14:00 local
       ),
     ],
-    identifiers_by_account={"rondo_prepaid": ["972549148935@s.whatsapp.net"]},
+    identifiers_by_account={"rondo_prepaid": ["111@s.whatsapp.net"]},
   )
 
   count = await make_action(time_range=["13:00-13:45", "16:00-17:00"]).sync_emoji_count(ctx)
