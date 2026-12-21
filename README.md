@@ -3,7 +3,7 @@
 Standalone custom action plugin for [`whatsapp-service`](https://github.com/ronshapiro/whatsapp-service) providing:
 
 - **`daily_doc_message`** (alias `daily_doc_whatsapp`): reads a Google Doc at a scheduled time, sends its text to a WhatsApp group if non-empty, and clears the doc on success.
-- **`daily_emoji_count_doc`**: counts unique group participants who reacted to or sent an emoji after today's prompt message and writes the count to a Google Doc.
+- **`daily_emoji_count_doc`**: counts unique group participants who reacted to or sent an emoji after today's prompt message and writes the count to a Google Doc. Supports an optional `time_range` (`"HH:MM-HH:MM"` or list of ranges) to ignore emoji reactions and messages outside those local-time ranges.
 
 ## Configuration in `whatsapp-service` (`config.yaml`)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -14,7 +14,11 @@ from whatsapp_core.api import ChatMessageRecord, ChatReactionRecord, Defaults, R
 from fakes import FakeAppView, FakeContext, FakeMessageHistory, FakeStorage
 from wa_action_daily_doc.daily_emoji_count import DailyEmojiCountAction
 from wa_action_daily_doc.daily_emoji_count.action import DailyEmojiCountError
-from wa_action_daily_doc.daily_emoji_count.config import DailyEmojiCountConfig, extract_doc_id
+from wa_action_daily_doc.daily_emoji_count.config import (
+  DailyEmojiCountConfig,
+  extract_doc_id,
+  parse_time_range,
+)
 from wa_action_daily_doc.daily_emoji_count.emoji import contains_emoji
 
 DOC_ID = "1202BNgZEvIzVu6vCCxrE2a4mctDIsK9vdrZp3f76YSc"
@@ -290,3 +294,191 @@ def test_daily_emoji_count_schedules_multiple_times():
     (f"daily-emoji-count {DOC_ID} 13:05", time(13, 5)),
     (f"daily-emoji-count {DOC_ID} 16:00", time(16, 0)),
   ]
+
+
+@pytest.mark.parametrize(
+  ("raw", "expected"),
+  [
+    ("13:00-13:45", (time(13, 0), time(13, 45))),
+    (" 9:05 - 10:30 ", (time(9, 5), time(10, 30))),
+    ("00:00-23:59", (time(0, 0), time(23, 59))),
+  ],
+)
+def test_parse_time_range(raw: str, expected: tuple[time, time]):
+  assert parse_time_range(raw) == expected
+
+
+@pytest.mark.parametrize(
+  "raw",
+  [
+    "",
+    "13:00",
+    "13:00-13:30-14:00",
+    "-13:00",
+    "13:00-",
+    "13:00-24:00",
+    "13:60-14:00",
+    "13:0-14:00",
+    "aa:bb-cc:dd",
+    "13:00-13:00",
+    "14:00-13:00",
+  ],
+)
+def test_parse_time_range_invalid(raw: str):
+  with pytest.raises(ValueError):
+    parse_time_range(raw)
+
+
+def test_get_time_ranges_empty_and_deduplicated():
+  assert DailyEmojiCountConfig(time_range="").get_time_ranges() == []
+  assert DailyEmojiCountConfig(time_range=[]).get_time_ranges() == []
+  assert DailyEmojiCountConfig(
+    time_range=["13:00-13:45", "16:00-17:00", "13:00-13:45"]
+  ).get_time_ranges() == [
+    (time(13, 0), time(13, 45)),
+    (time(16, 0), time(17, 0)),
+  ]
+
+
+def test_validate_time_range():
+  app = FakeAppView()
+  assert make_action(time_range="13:00-13:45").validate(app) == []
+  assert make_action(time_range=["13:00-13:45", "16:00-17:00"]).validate(app) == []
+  assert make_action(time_range="<time_range>").validate(app) == []
+  assert make_action(time_range="14:00-13:00").validate(app) == [
+    "invalid time_range '14:00-13:00': start time must be before end time"
+  ]
+  assert make_action(time_range=["13:00-13:45", "bad"]).validate(app) == [
+    "invalid time_range 'bad': expected HH:MM-HH:MM format"
+  ]
+
+
+async def test_sync_filters_reactions_and_messages_to_single_time_range(ctx: FakeContext):
+  prompt_time = datetime(2026, 11, 3, 11, 30, tzinfo=JERUSALEM)
+  ctx.messages = FakeMessageHistory(
+    recorded_messages=[
+      ChatMessageRecord(GROUP, "prompt_msg", "972549148935@s.whatsapp.net", "סמנו 👍", prompt_time),
+      ChatMessageRecord(
+        GROUP,
+        "before_range",
+        "972501111111@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 12, 59, 59, tzinfo=JERUSALEM),
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "at_start",
+        "972502222222@s.whatsapp.net",
+        "🔥",
+        datetime(2026, 11, 3, 13, 0, 0, tzinfo=JERUSALEM),
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "at_end",
+        "972503333333@s.whatsapp.net",
+        "🙏",
+        datetime(2026, 11, 3, 13, 45, 0, tzinfo=JERUSALEM),
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "after_range",
+        "972504444444@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 13, 45, 1, tzinfo=JERUSALEM),
+      ),
+    ],
+    recorded_reactions=[
+      ChatReactionRecord(
+        GROUP,
+        "prompt_msg",
+        "972505555555@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 11, 35, tzinfo=JERUSALEM),
+      ),
+      ChatReactionRecord(
+        GROUP,
+        "prompt_msg",
+        "972506666666@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 13, 20, tzinfo=JERUSALEM),
+      ),
+      ChatReactionRecord(
+        GROUP,
+        "prompt_msg",
+        "972507777777@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 13, 50, tzinfo=JERUSALEM),
+      ),
+    ],
+    identifiers_by_account={"rondo_prepaid": ["972549148935@s.whatsapp.net"]},
+  )
+
+  count = await make_action(time_range="13:00-13:45").sync_emoji_count(ctx)
+  assert count == 3
+  assert ctx.gog.doc_text == "3"
+
+
+async def test_sync_supports_multiple_time_ranges_in_local_timezone(ctx: FakeContext):
+  # 2026-11-03 in Asia/Jerusalem is UTC+2 (IST).
+  prompt_time = datetime(2026, 11, 3, 9, 30, tzinfo=UTC)  # 11:30 local
+  ctx.messages = FakeMessageHistory(
+    recorded_messages=[
+      ChatMessageRecord(GROUP, "prompt_msg", "972549148935@s.whatsapp.net", "סמנו 👍", prompt_time),
+      ChatMessageRecord(
+        GROUP,
+        "first_range_msg",
+        "972501111111@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 11, 10, tzinfo=UTC),  # 13:10 local
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "between_ranges_msg",
+        "972502222222@s.whatsapp.net",
+        "🔥",
+        datetime(2026, 11, 3, 12, 30, tzinfo=UTC),  # 14:30 local
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "second_range_msg",
+        "972503333333@s.whatsapp.net",
+        "🙏",
+        datetime(2026, 11, 3, 14, 15, tzinfo=UTC),  # 16:15 local
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "duplicate_across_ranges",
+        "972501111111@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 14, 20, tzinfo=UTC),  # 16:20 local
+      ),
+      ChatMessageRecord(
+        GROUP,
+        "after_all_ranges_msg",
+        "972504444444@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 15, 5, tzinfo=UTC),  # 17:05 local
+      ),
+    ],
+    recorded_reactions=[
+      ChatReactionRecord(
+        GROUP,
+        "prompt_msg",
+        "972505555555@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 14, 30, tzinfo=UTC),  # 16:30 local
+      ),
+      ChatReactionRecord(
+        GROUP,
+        "prompt_msg",
+        "972506666666@s.whatsapp.net",
+        "👍",
+        datetime(2026, 11, 3, 12, 0, tzinfo=UTC),  # 14:00 local
+      ),
+    ],
+    identifiers_by_account={"rondo_prepaid": ["972549148935@s.whatsapp.net"]},
+  )
+
+  count = await make_action(time_range=["13:00-13:45", "16:00-17:00"]).sync_emoji_count(ctx)
+  assert count == 3
+  assert ctx.gog.doc_text == "3"
