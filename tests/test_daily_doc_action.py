@@ -16,7 +16,7 @@ from wa_action_daily_doc.daily_doc.action import DailyDocError
 from wa_action_daily_doc.daily_doc.config import DailyDocMessageConfig
 
 DOC_ID = "1BYbNlreWvH2zuz9kv0CcJg9rJNrKVN6barkWxnh38_k"
-GROUP = "972524000555-1618738232@g.us"
+GROUP = "123456789@g.us"
 
 
 @pytest.fixture
