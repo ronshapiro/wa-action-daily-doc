@@ -2,14 +2,15 @@
 
 At `schedule_time`, finds the latest message sent today by the configured account in the rule's
 group, counts unique participants who either reacted to that prompt message with an emoji or
-sent a message containing an emoji at or after it (excluding the prompt-sending account), clears
-the target Google Doc, and writes the count as its only text.
+sent a message containing an emoji at or after it (excluding the prompt-sending account, and
+optionally restricted to `time_range`), clears the target Google Doc, and writes the count as
+its only text.
 """
 
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, tzinfo
 
 from whatsapp_core.api import (
   Action,
@@ -25,7 +26,11 @@ from whatsapp_core.api import (
   to_non_agent_device,
 )
 
-from wa_action_daily_doc.daily_emoji_count.config import DailyEmojiCountConfig, parse_schedule_time
+from wa_action_daily_doc.daily_emoji_count.config import (
+  DailyEmojiCountConfig,
+  parse_schedule_time,
+  parse_time_range,
+)
 from wa_action_daily_doc.daily_emoji_count.emoji import contains_emoji
 
 DAILY_EMOJI_COUNT_TIMEOUT = timedelta(minutes=2)
@@ -58,6 +63,13 @@ class DailyEmojiCountAction(Action):
           parse_schedule_time(raw_time)
         except ValueError as error:
           errors.append(str(error))
+    for raw_range in self.config.raw_time_ranges():
+      if is_placeholder(raw_range):
+        continue
+      try:
+        parse_time_range(raw_range)
+      except ValueError as error:
+        errors.append(str(error))
     if self.config.google_account and not is_valid_email_address(self.config.google_account):
       errors.append(f"invalid google_account {self.config.google_account!r}")
     whatsapp_account = self.config.whatsapp_account.strip()
@@ -147,21 +159,33 @@ class DailyEmojiCountAction(Action):
       return 0
 
     excluded = await _build_excluded_ids(context, [prompt.sender_jid, *sender_identifiers])
+    time_ranges = self.config.get_time_ranges()
     unique_participants: set[str] = set()
 
     for reaction in await context.messages.get_reactions_for_message(group_jid, prompt.message_id):
       if not reaction.emoji.strip():
+        continue
+      if time_ranges and not _is_within_time_ranges(reaction.created_at, time_ranges, now.tzinfo):
         continue
       await _add_participant(context, reaction.sender_jid, excluded, unique_participants)
 
     for message in await context.messages.get_messages_since(group_jid, prompt.created_at):
       if message.message_id == prompt.message_id:
         continue
+      if time_ranges and not _is_within_time_ranges(message.created_at, time_ranges, now.tzinfo):
+        continue
       if not contains_emoji(message.text):
         continue
       await _add_participant(context, message.sender_jid, excluded, unique_participants)
 
     return len(unique_participants)
+
+
+def _is_within_time_ranges(
+  moment: datetime, time_ranges: list[tuple[time, time]], timezone: tzinfo | None
+) -> bool:
+  local_time = moment.astimezone(timezone).time() if timezone is not None else moment.time()
+  return any(start_time <= local_time <= end_time for start_time, end_time in time_ranges)
 
 
 async def _build_excluded_ids(context: ActionContext, raw_identifiers: list[str]) -> set[str]:
